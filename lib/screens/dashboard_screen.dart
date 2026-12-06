@@ -3,6 +3,7 @@ import '../models/note_model.dart';
 import '../utils/notes_repository.dart';
 import '../utils/notifier.dart';
 import '../widgets/custom_cards.dart';
+import '../widgets/profile_sheet.dart';
 import '../widgets/tunotes_bottom_nav.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -24,36 +25,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openUploadNotes() async {
-    final result = await Navigator.pushNamed(context, '/upload-notes');
-    if (!mounted) return;
-    if (result is Note) {
-      setState(() {});
-      showAppSnackBar(
-        context,
-        'Catatan "${result.displayTitle}" ditambahkan ke Dashboard & kategori ${result.displayCategory}!',
-        backgroundColor: Colors.green.shade700,
-      );
-    }
+    await openUploadNoteFlow(
+      context,
+      onUploaded: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   Future<void> _handleBottomNavTap(int index) async {
-    if (index == 0) return;
-    if (index == 1) {
-      await Navigator.pushNamed(context, '/my-notes');
-      if (mounted) setState(() {});
-    } else if (index == 2) {
-      showAppSnackBar(context, 'Fitur Study List sedang aktif.');
-    } else if (index == 3) {
-      final logout = await showConfirmDialog(
-        context,
-        title: 'Konfirmasi Logout',
-        message: 'Keluar dari akun ${NotesRepository.currentUser.name}?',
-        confirmLabel: 'Logout',
-      );
-      if (logout && mounted) {
-        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-      }
-    }
+    await handleMainNavTap(
+      context,
+      currentIndex: 0,
+      targetIndex: index,
+      onRefresh: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   List<Note> get _filteredNotes {
@@ -306,7 +294,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     label: 'Notes Read',
                                     onTap: () async {
                                       await Navigator.pushNamed(
-                                          context, '/my-notes');
+                                          context, '/notes-read');
                                       if (mounted) setState(() {});
                                     },
                                   ),

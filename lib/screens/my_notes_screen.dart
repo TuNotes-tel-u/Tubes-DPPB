@@ -5,6 +5,7 @@ import '../utils/date_filter.dart';
 import '../utils/notes_repository.dart';
 import '../utils/notifier.dart';
 import '../widgets/custom_cards.dart';
+import '../widgets/profile_sheet.dart';
 import '../widgets/tunotes_bottom_nav.dart';
 
 class MyNotesScreen extends StatefulWidget {
@@ -363,27 +364,14 @@ class _MyNotesScreenState extends State<MyNotesScreen> {
       ),
       bottomNavigationBar: TuNotesBottomNav(
         currentIndex: 1,
-        onTap: (index) async {
-          if (index == 0) {
-            Navigator.pushReplacementNamed(context, '/dashboard');
-          } else if (index == 2) {
-            showAppSnackBar(context, 'Fitur Study List sedang aktif.');
-          } else if (index == 3) {
-            // Samakan dengan Dashboard: Profile memunculkan konfirmasi logout.
-            final logout = await showConfirmDialog(
-              context,
-              title: 'Konfirmasi Logout',
-              message: 'Keluar dari akun ${NotesRepository.currentUser.name}?',
-              confirmLabel: 'Logout',
-            );
-            if (!logout || !context.mounted) return;
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/login',
-              (route) => false,
-            );
-          }
-        },
+        onTap: (index) => handleMainNavTap(
+          context,
+          currentIndex: 1,
+          targetIndex: index,
+          onRefresh: () {
+            if (mounted) setState(() {});
+          },
+        ),
         onUploadTap: _openUploadNotes,
       ),
     );

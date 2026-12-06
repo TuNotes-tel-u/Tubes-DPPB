@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 import 'models/note_model.dart';
-import 'screens/register_screen.dart';
-import 'screens/login_screen.dart';
+import 'models/reading.dart';
+import 'models/tunotes_models.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/my_notes_screen.dart';
 import 'screens/detail_my_notes_screen.dart';
-import 'screens/upload_notes_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/my_notes_screen.dart';
+import 'screens/reading_board_screen.dart';
+import 'screens/reading_detail_screen.dart';
+import 'screens/reading_form_screen.dart';
+import 'screens/reading_stats_screen.dart';
+import 'screens/register_screen.dart';
+import 'screens/splash_screen.dart';
+import 'screens/study_detail_screen.dart';
+import 'screens/study_form_screen.dart';
+import 'screens/study_list_screen.dart';
 import 'screens/update_notes_screen.dart';
+import 'screens/upload_notes_screen.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const TuNotesApp());
@@ -20,18 +31,18 @@ class TuNotesApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'TuNotes',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-        useMaterial3: true,
-      ),
-      initialRoute: '/register',
-      // Screen tanpa argumen didaftarkan di tabel routes,
-      // screen yang menerima arguments tetap lewat onGenerateRoute.
+      theme: TuNotesTheme.buildLightTheme(),
+      initialRoute: '/splash',
       routes: {
+        '/splash': (_) => const SplashScreen(),
         '/register': (_) => const RegisterScreen(),
         '/login': (_) => const LoginScreen(),
         '/dashboard': (_) => const DashboardScreen(),
         '/my-notes': (_) => const MyNotesScreen(),
+        '/study-list': (_) => const StudyListScreen(),
+        '/notes-read': (_) => const ReadingBoardScreen(),
+        '/reading-form': (_) => const ReadingFormScreen(),
+        '/reading-stats': (_) => const ReadingStatsScreen(),
       },
       onGenerateRoute: (RouteSettings settings) {
         switch (settings.name) {
@@ -54,6 +65,42 @@ class TuNotesApp extends StatelessWidget {
             return MaterialPageRoute(
               settings: settings,
               builder: (_) => UpdateNotesScreen(note: note),
+            );
+          case '/study-detail':
+            final args = settings.arguments;
+            if (args is CourseItem) {
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => StudyDetailScreen(initialCourse: args),
+              );
+            }
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const StudyListScreen(),
+            );
+          case '/study-form':
+            final args = settings.arguments;
+            if (args is FormArgs) {
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => StudyFormScreen(formArgs: args),
+              );
+            }
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const StudyListScreen(),
+            );
+          case '/reading-detail':
+            final args = settings.arguments;
+            if (args is Reading) {
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => ReadingDetailScreen(reading: args),
+              );
+            }
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const ReadingBoardScreen(),
             );
           default:
             return MaterialPageRoute(
