@@ -1,114 +1,153 @@
 import 'package:flutter/material.dart';
 
-/// Course item in Study List, containing nested list of CourseNote (non-linear structure).
+import '../theme/app_theme.dart';
+import '../utils/date_format_id.dart';
+
+/// Semester milik pengguna (GET /semesters).
+class Semester {
+  final int id;
+  final String name;
+
+  const Semester({required this.id, required this.name});
+
+  factory Semester.fromJson(Map<String, dynamic> json) =>
+      Semester(id: json['id'] as int, name: json['nama'] as String);
+}
+
+/// Mata kuliah pada Study List (/study-list).
 class CourseItem {
-  final String id;
+  /// Null selama data belum disimpan ke server.
+  final int? id;
+  final int? semesterId;
   final String name;
   final String code;
   final int sks;
-  final String semester;
   final String instructor;
   final String location;
-  final String startDate;
+  final DateTime? startDate;
   final String link;
-  final Color iconColor;
-  final IconData iconData;
-  final List<CourseNote> notes;
+  final bool isCompleted;
 
-  CourseItem({
-    required this.id,
+  const CourseItem({
+    this.id,
+    required this.semesterId,
     required this.name,
     required this.code,
     required this.sks,
-    required this.semester,
-    required this.instructor,
-    required this.location,
-    required this.startDate,
-    required this.link,
-    required this.iconColor,
-    required this.iconData,
-    this.notes = const [],
+    this.instructor = '',
+    this.location = '',
+    this.startDate,
+    this.link = '',
+    this.isCompleted = false,
   });
 
-  int get notesCount => notes.length;
+  factory CourseItem.fromJson(Map<String, dynamic> json) => CourseItem(
+    id: json['id'] as int,
+    semesterId: json['semester_id'] as int?,
+    name: json['name'] as String,
+    code: json['code'] as String? ?? '-',
+    sks: json['sks'] as int? ?? 0,
+    instructor: json['lecturer_name'] as String? ?? '',
+    location: json['location'] as String? ?? '',
+    startDate: DateTime.tryParse(json['start_date'] as String? ?? ''),
+    link: json['link'] as String? ?? '',
+    isCompleted: json['status'] == 'completed',
+  );
 
-  CourseItem copyWith({
-    String? id,
-    String? name,
-    String? code,
-    int? sks,
-    String? semester,
-    String? instructor,
-    String? location,
-    String? startDate,
-    String? link,
-    Color? iconColor,
-    IconData? iconData,
-    List<CourseNote>? notes,
-  }) {
-    return CourseItem(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      code: code ?? this.code,
-      sks: sks ?? this.sks,
-      semester: semester ?? this.semester,
-      instructor: instructor ?? this.instructor,
-      location: location ?? this.location,
-      startDate: startDate ?? this.startDate,
-      link: link ?? this.link,
-      iconColor: iconColor ?? this.iconColor,
-      iconData: iconData ?? this.iconData,
-      notes: notes ?? this.notes,
-    );
-  }
+  /// Field opsional yang kosong dikirim null supaya nilainya ikut terhapus.
+  Map<String, dynamic> toJson() => {
+    'semester_id': semesterId,
+    'name': name,
+    'code': code,
+    'sks': sks,
+    'lecturer_name': instructor.isEmpty ? null : instructor,
+    'location': location.isEmpty ? null : location,
+    'start_date': startDate == null ? null : toApiDate(startDate!),
+    'link': link.isEmpty ? null : link,
+    'status': isCompleted ? 'completed' : 'active',
+  };
+
+  // Ikon dan warna tidak disimpan di server, jadi diambil dari id.
+  static const _icons = [
+    Icons.menu_book_rounded,
+    Icons.functions_rounded,
+    Icons.memory_rounded,
+    Icons.science_rounded,
+    Icons.storage_rounded,
+    Icons.code_rounded,
+  ];
+  static const _colors = [kPrimary, kSuccess, kWarning, kPurple, kError];
+
+  IconData get iconData => _icons[(id ?? 0) % _icons.length];
+  Color get iconColor => _colors[(id ?? 0) % _colors.length];
 }
 
-class CourseNote {
-  final String id;
+/// Catatan atau tugas di dalam mata kuliah (/study-list/{id}/entries).
+class CourseEntry {
+  final int? id;
   final String title;
-  final String date;
-  final String? description;
-  final bool isHomework;
+  final String content;
 
-  CourseNote({
-    required this.id,
+  /// Catatan: tanggal catatan. Tugas: tenggat waktu.
+  final DateTime date;
+  final bool isHomework;
+  final bool isDone;
+
+  const CourseEntry({
+    this.id,
     required this.title,
+    this.content = '',
     required this.date,
-    this.description,
-    this.isHomework = false,
+    required this.isHomework,
+    this.isDone = false,
   });
 
-  CourseNote copyWith({
-    String? id,
-    String? title,
-    String? date,
-    String? description,
-    bool? isHomework,
-  }) {
-    return CourseNote(
-      id: id ?? this.id,
-      title: title ?? this.title,
-      date: date ?? this.date,
-      description: description ?? this.description,
-      isHomework: isHomework ?? this.isHomework,
-    );
-  }
+  factory CourseEntry.fromJson(Map<String, dynamic> json) => CourseEntry(
+    id: json['id'] as int,
+    title: json['title'] as String,
+    content: json['content'] as String? ?? '',
+    date: DateTime.parse(json['entry_date'] as String),
+    isHomework: json['type'] == 'homework',
+    isDone: json['is_done'] as bool? ?? false,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'type': isHomework ? 'homework' : 'note',
+    'title': title,
+    'content': content.isEmpty ? null : content,
+    'entry_date': toApiDate(date),
+    'is_done': isDone,
+  };
 }
 
-enum FormMode { add, edit }
+/// Data yang dikirim ke halaman form mata kuliah.
+class CourseFormArgs {
+  final List<Semester> semesters;
+  final int? semesterId;
 
-class FormArgs {
-  final FormMode mode;
+  /// Null berarti tambah, terisi berarti edit.
   final CourseItem? course;
-  final CourseNote? note;
-  final String? semesterKey;
-  final bool isHomework;
 
-  const FormArgs({
-    required this.mode,
-    this.course,
-    this.note,
-    this.semesterKey,
-    this.isHomework = false,
+  const CourseFormArgs({required this.semesters, this.semesterId, this.course});
+}
+
+/// Data yang dikirim ke halaman form catatan/tugas.
+class EntryFormArgs {
+  final int courseId;
+  final bool isHomework;
+  final CourseEntry? entry;
+
+  const EntryFormArgs({
+    required this.courseId,
+    required this.isHomework,
+    this.entry,
   });
+}
+
+/// Data yang dikirim ke halaman detail catatan/tugas.
+class EntryDetailArgs {
+  final CourseItem course;
+  final CourseEntry entry;
+
+  const EntryDetailArgs({required this.course, required this.entry});
 }

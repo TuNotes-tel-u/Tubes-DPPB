@@ -4,6 +4,8 @@ import 'models/reading.dart';
 import 'models/tunotes_models.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/detail_my_notes_screen.dart';
+import 'screens/entry_detail_screen.dart';
+import 'screens/entry_form_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/my_notes_screen.dart';
 import 'screens/reading_board_screen.dart';
@@ -79,10 +81,34 @@ class TuNotesApp extends StatelessWidget {
             );
           case '/study-form':
             final args = settings.arguments;
-            if (args is FormArgs) {
+            if (args is CourseFormArgs) {
               return MaterialPageRoute(
                 settings: settings,
-                builder: (_) => StudyFormScreen(formArgs: args),
+                builder: (_) => StudyFormScreen(args: args),
+              );
+            }
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const StudyListScreen(),
+            );
+          case '/entry-form':
+            final args = settings.arguments;
+            if (args is EntryFormArgs) {
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => EntryFormScreen(args: args),
+              );
+            }
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const StudyListScreen(),
+            );
+          case '/entry-detail':
+            final args = settings.arguments;
+            if (args is EntryDetailArgs) {
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => EntryDetailScreen(args: args),
               );
             }
             return MaterialPageRoute(

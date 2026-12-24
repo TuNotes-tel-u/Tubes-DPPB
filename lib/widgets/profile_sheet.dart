@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/note_model.dart';
+import '../services/auth_service.dart';
+import '../services/study_list_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/notes_repository.dart';
 import '../utils/notifier.dart';
 import '../utils/reading_data.dart';
-import '../utils/study_list_repository.dart';
 
 /// Shared navigation handler for the 4 main tabs across Dashboard, My Notes, and Study List.
 Future<void> handleMainNavTap(
@@ -56,7 +57,7 @@ Future<void> showProfileBottomSheet(
   final user = NotesRepository.currentUser;
   final totalNotes =
       NotesRepository.notes.where((n) => n.status == 'active').length;
-  final totalCourses = StudyListRepository.totalCourses;
+  final totalCourses = StudyListService.lastTotalCourses;
   final totalReadings = readingList.length;
 
   await showModalBottomSheet<void>(
@@ -184,7 +185,9 @@ Future<void> showProfileBottomSheet(
                     message: 'Keluar dari akun ${user.name}?',
                     confirmLabel: 'Logout',
                   );
-                  if (confirm && context.mounted) {
+                  if (!confirm) return;
+                  await AuthService.logout();
+                  if (context.mounted) {
                     Navigator.pushNamedAndRemoveUntil(
                       context,
                       '/login',
