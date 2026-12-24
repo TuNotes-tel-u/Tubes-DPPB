@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:proyek_asesment2_dppb/models/tunotes_models.dart';
 import 'package:proyek_asesment2_dppb/screens/dashboard_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/detail_my_notes_screen.dart';
+import 'package:proyek_asesment2_dppb/screens/entry_detail_screen.dart';
+import 'package:proyek_asesment2_dppb/screens/entry_form_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/login_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/my_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_board_screen.dart';
@@ -20,7 +22,8 @@ import 'package:proyek_asesment2_dppb/screens/upload_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/theme/app_theme.dart';
 import 'package:proyek_asesment2_dppb/utils/notes_repository.dart';
 import 'package:proyek_asesment2_dppb/utils/reading_data.dart';
-import 'package:proyek_asesment2_dppb/utils/study_list_repository.dart';
+
+import 'fake_api.dart';
 
 /// Ukuran landscape yang mewakili HP kecil, HP standar, dan tablet.
 const Map<String, Size> _landscapeSizes = {
@@ -48,7 +51,19 @@ Widget _wrap(Widget child) {
 }
 
 Map<String, Widget> _screens() {
-  final course = StudyListRepository.coursesBySemester.values.first.first;
+  const course = CourseItem(
+    id: 1,
+    semesterId: 1,
+    name: 'Kalkulus II',
+    code: 'MAT201',
+    sks: 3,
+  );
+  final entry = CourseEntry(
+    id: 1,
+    title: 'Integral',
+    date: DateTime(2026, 10, 15),
+    isHomework: true,
+  );
   return {
     'SplashScreen': const SplashScreen(),
     'RegisterScreen': const RegisterScreen(),
@@ -61,9 +76,15 @@ Map<String, Widget> _screens() {
     'UploadNotesScreen': const UploadNotesScreen(),
     'UpdateNotesScreen': UpdateNotesScreen(note: NotesRepository.notes.first),
     'StudyListScreen': const StudyListScreen(),
-    'StudyDetailScreen': StudyDetailScreen(initialCourse: course),
+    'StudyDetailScreen': const StudyDetailScreen(initialCourse: course),
     'StudyFormScreen': const StudyFormScreen(
-      formArgs: FormArgs(mode: FormMode.add, semesterKey: '2024 Fall'),
+      args: CourseFormArgs(semesters: [Semester(id: 1, name: '2026 Ganjil')]),
+    ),
+    'EntryFormScreen': const EntryFormScreen(
+      args: EntryFormArgs(courseId: 1, isHomework: false),
+    ),
+    'EntryDetailScreen': EntryDetailScreen(
+      args: EntryDetailArgs(course: course, entry: entry),
     ),
     'ReadingBoardScreen': const ReadingBoardScreen(),
     'ReadingDetailScreen': ReadingDetailScreen(reading: readingList.first),
@@ -80,6 +101,8 @@ void _useLandscape(WidgetTester tester, [Size size = const Size(844, 390)]) {
 }
 
 void main() {
+  setUp(() => FakeApi().install());
+
   for (final sizeEntry in _landscapeSizes.entries) {
     group(sizeEntry.key, () {
       for (final screenEntry in _screens().entries) {

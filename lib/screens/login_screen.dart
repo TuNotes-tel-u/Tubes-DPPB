@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../utils/notes_repository.dart';
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 import '../utils/notifier.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_widgets.dart';
@@ -14,6 +15,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -22,62 +24,37 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    final emailOrUsername = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+  Future<void> _handleLogin() async {
+    if (_isLoading) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
-    if (emailOrUsername.isEmpty) {
+    final inputError = AppValidators.emailError(email) ??
+        (password.isEmpty ? 'Password wajib diisi!' : null);
+    if (inputError != null) {
       showAppSnackBar(
         context,
-        'Email atau username wajib diisi!',
+        inputError,
         backgroundColor: Colors.red.shade700,
       );
       return;
     }
 
-    // Hanya validasi format email jika input memang berisi alamat email.
-    if (emailOrUsername.contains('@')) {
-      final emailError = AppValidators.emailError(emailOrUsername);
-      if (emailError != null) {
-        showAppSnackBar(
-          context,
-          emailError,
-          backgroundColor: Colors.red.shade700,
-        );
-        return;
-      }
-    }
-
-    if (password.isEmpty) {
+    setState(() => _isLoading = true);
+    try {
+      await AuthService.login(email, password);
+      if (!mounted) return;
+      // Menggunakan pushReplacementNamed agar tombol back tidak kembali ke layar Login
+      Navigator.pushReplacementNamed(context, '/dashboard');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
       showAppSnackBar(
         context,
-        'Password wajib diisi!',
+        e.message,
         backgroundColor: Colors.red.shade700,
       );
-      return;
     }
-
-    // Login bisa memakai email atau username (opsional) milik akun.
-    final matchedIndex = NotesRepository.registeredUsers.indexWhere(
-      (u) =>
-          (u.email.toLowerCase() == emailOrUsername.toLowerCase() ||
-              (u.username?.toLowerCase() == emailOrUsername.toLowerCase())) &&
-          u.password == password,
-    );
-
-    if (matchedIndex == -1) {
-      showAppSnackBar(
-        context,
-        'Email/username atau password tidak sesuai!',
-        backgroundColor: Colors.red.shade700,
-      );
-      return;
-    }
-
-    NotesRepository.currentUser = NotesRepository.registeredUsers[matchedIndex];
-
-    // Menggunakan pushReplacementNamed agar tombol back tidak kembali ke layar Login
-    Navigator.pushReplacementNamed(context, '/dashboard');
   }
 
   @override
@@ -116,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(fontSize: 15.5, color: authTextMuted),
                     ),
                     const SizedBox(height: 32),
-                    const AuthInputLabel('Email or Username'),
+                    const AuthInputLabel('Email'),
                     const SizedBox(height: 9),
                     AuthTextField(
                       controller: _emailController,
@@ -150,8 +127,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     AuthPrimaryButton(
-                      label: 'Sign in',
-                      onPressed: _handleLogin,
+                      label: _isLoading ? 'Signing in...' : 'Sign in',
+                      onPressed: _isLoading ? null : _handleLogin,
                     ),
                     const SizedBox(height: 54),
                     const Text(

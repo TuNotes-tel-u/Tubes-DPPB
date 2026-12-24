@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dibutuhkan supaya aplikasi bisa memanggil REST API -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="proyek_asesment2_dppb"
         android:name="${applicationName}"

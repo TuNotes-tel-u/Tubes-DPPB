@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
+
 import '../../models/tunotes_models.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/date_format_id.dart';
 
 class CourseDetailCard extends StatelessWidget {
   final CourseItem course;
+  final String semesterName;
 
-  const CourseDetailCard({super.key, required this.course});
+  const CourseDetailCard({
+    super.key,
+    required this.course,
+    required this.semesterName,
+  });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final statusColor = course.isCompleted ? kPrimary : kSuccess;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -31,6 +39,27 @@ class CourseDetailCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                'https://placehold.co/800x240/EFF6FF/2563EB/png'
+                '?text=${Uri.encodeQueryComponent(course.code)}',
+                height: 110,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  height: 110,
+                  color: course.iconColor.withValues(alpha: 0.12),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    course.iconData,
+                    size: 40,
+                    color: course.iconColor,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -46,30 +75,32 @@ class CourseDetailCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
+                    color: statusColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: kSuccess.withValues(alpha: 0.3),
+                      color: statusColor.withValues(alpha: 0.3),
                       width: 1,
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.check_circle_rounded,
                         size: 14,
-                        color: kSuccess,
+                        color: statusColor,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'Active',
+                        course.isCompleted ? 'Selesai' : 'Aktif',
                         style: textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: kSuccess,
+                          color: statusColor,
                           fontSize: 11,
                         ),
                       ),
@@ -80,7 +111,7 @@ class CourseDetailCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '${course.code} • ${course.semester} • ${course.sks} SKS',
+              '${course.code} • $semesterName • ${course.sks} SKS',
               style: textTheme.bodyMedium?.copyWith(
                 color: kTextSecondary,
                 fontWeight: FontWeight.w500,
@@ -91,22 +122,24 @@ class CourseDetailCard extends StatelessWidget {
             const SizedBox(height: 16),
             _InfoRow(
               icon: Icons.person_rounded,
-              label: 'INSTRUCTOR',
-              value: course.instructor,
+              label: 'DOSEN',
+              value: course.instructor.isEmpty ? '-' : course.instructor,
               iconColor: kPrimary,
             ),
             const SizedBox(height: 12),
             _InfoRow(
               icon: Icons.location_on_rounded,
-              label: 'LOCATION',
-              value: course.location,
+              label: 'RUANG',
+              value: course.location.isEmpty ? '-' : course.location,
               iconColor: kPrimary,
             ),
             const SizedBox(height: 12),
             _InfoRow(
               icon: Icons.calendar_today_rounded,
-              label: 'START DATE',
-              value: course.startDate,
+              label: 'TANGGAL MULAI',
+              value: course.startDate == null
+                  ? '-'
+                  : formatDateId(course.startDate!),
               iconColor: kPrimary,
             ),
             if (course.link.isNotEmpty) ...[

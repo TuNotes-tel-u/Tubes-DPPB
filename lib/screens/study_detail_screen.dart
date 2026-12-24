@@ -1,12 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../models/tunotes_models.dart';
+import '../services/api_client.dart';
+import '../services/course_entry_service.dart';
+import '../services/study_list_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/study_list_repository.dart';
+import '../utils/api_error.dart';
+import '../utils/notifier.dart';
 import '../widgets/detail/course_detail_card.dart';
 import '../widgets/detail/detail_app_bar.dart';
-import '../widgets/detail/note_list_section.dart';
-import '../widgets/detail/segmented_tab_toggle.dart';
+import '../widgets/detail/entry_card.dart';
+import '../widgets/load_state.dart';
 
+/// Detail mata kuliah beserta daftar catatan dan tugasnya.
 class StudyDetailScreen extends StatefulWidget {
   final CourseItem initialCourse;
 
@@ -16,309 +24,235 @@ class StudyDetailScreen extends StatefulWidget {
   State<StudyDetailScreen> createState() => _StudyDetailScreenState();
 }
 
-class _StudyDetailScreenState extends State<StudyDetailScreen> {
-  int _selectedTab = 0; // 0 = Notes, 1 = Homework
+class _StudyDetailScreenState extends State<StudyDetailScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  late CourseItem _course = widget.initialCourse;
+  List<Semester> _semesters = [];
+  List<CourseEntry> _notes = [];
+  List<CourseEntry> _homework = [];
+  bool _isLoaded = false;
+  String? _errorMessage;
 
-  CourseItem get _course =>
-      StudyListRepository.findCourseById(widget.initialCourse.id) ??
-      widget.initialCourse;
+  bool get _isHomeworkTab => _tabController.index == 1;
 
-  List<CourseNote> get _visibleNotes {
-    final isHomeworkTab = _selectedTab == 1;
-    return _course.notes.where((n) => n.isHomework == isHomeworkTab).toList();
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this)
+      ..addListener(() => setState(() {}));
+    _loadData();
   }
 
-  Future<void> _editCourse(CourseItem course) async {
-    final result = await Navigator.pushNamed(
-      context,
-      '/study-form',
-      arguments: FormArgs(
-        mode: FormMode.edit,
-        course: course,
-      ),
-    );
-    if (!mounted) return;
-    if (result is CourseItem) {
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final courseId = _course.id!;
+    try {
+      final (course, semesters, notes, homework) = await (
+        StudyListService.fetchCourse(courseId),
+        StudyListService.fetchSemesters(),
+        CourseEntryService.fetchEntries(courseId, isHomework: false),
+        CourseEntryService.fetchEntries(courseId, isHomework: true),
+      ).wait;
+      if (!mounted) return;
       setState(() {
-        StudyListRepository.updateCourse(result);
+        _course = course;
+        _semesters = semesters;
+        _notes = notes;
+        _homework = homework;
+        _isLoaded = true;
+        _errorMessage = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Info "${result.name}" diperbarui'),
-          backgroundColor: kPrimary,
-        ),
-      );
+    } on ParallelWaitError catch (e) {
+      final (a, b, c, d) =
+          e.errors as (AsyncError?, AsyncError?, AsyncError?, AsyncError?);
+      final cause = (a ?? b ?? c ?? d)!.error;
+      if (!mounted) return;
+      final error = cause is ApiException
+          ? cause
+          : const ApiException('Data dari server tidak bisa dibaca.');
+      if (!_isLoaded) setState(() => _errorMessage = error.message);
+      handleApiError(context, error);
     }
   }
 
-  Future<void> _addNote(CourseItem course) async {
-    final result = await Navigator.pushNamed(
+  void _retry() {
+    setState(() => _errorMessage = null);
+    _loadData();
+  }
+
+  Future<void> _editCourse() async {
+    final saved = await Navigator.pushNamed(
       context,
       '/study-form',
-      arguments: FormArgs(
-        mode: FormMode.add,
-        course: course,
-        isHomework: _selectedTab == 1,
+      arguments: CourseFormArgs(
+        semesters: _semesters,
+        semesterId: _course.semesterId,
+        course: _course,
       ),
     );
-    if (!mounted) return;
-    if (result is CourseNote) {
-      setState(() {
-        StudyListRepository.addNoteToCourse(course.id, result);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Catatan "${result.title}" ditambahkan'),
-          backgroundColor: kSuccess,
-        ),
-      );
+    if (!mounted || saved is! CourseItem) return;
+    showAppSnackBar(
+      context,
+      'Mata kuliah "${saved.name}" berhasil diperbarui.',
+      backgroundColor: kSuccess,
+    );
+    await _loadData();
+  }
+
+  Future<void> _openEntryForm([CourseEntry? entry]) async {
+    final saved = await Navigator.pushNamed(
+      context,
+      '/entry-form',
+      arguments: EntryFormArgs(
+        courseId: _course.id!,
+        isHomework: entry?.isHomework ?? _isHomeworkTab,
+        entry: entry,
+      ),
+    );
+    if (!mounted || saved is! CourseEntry) return;
+    showAppSnackBar(
+      context,
+      entry == null
+          ? '"${saved.title}" berhasil ditambahkan.'
+          : '"${saved.title}" berhasil diperbarui.',
+      backgroundColor: kSuccess,
+    );
+    await _loadData();
+  }
+
+  Future<void> _openEntryDetail(CourseEntry entry) async {
+    await Navigator.pushNamed(
+      context,
+      '/entry-detail',
+      arguments: EntryDetailArgs(course: _course, entry: entry),
+    );
+    if (mounted) await _loadData();
+  }
+
+  Future<void> _toggleDone(CourseEntry entry) async {
+    try {
+      await CourseEntryService.setDone(_course.id!, entry.id!, !entry.isDone);
+      if (mounted) await _loadData();
+    } on ApiException catch (e) {
+      if (mounted) handleApiError(context, e);
     }
   }
 
-  Future<void> _editNote(CourseItem course, CourseNote note) async {
-    final result = await Navigator.pushNamed(
+  Future<void> _deleteEntry(CourseEntry entry) async {
+    final confirmed = await showConfirmDialog(
       context,
-      '/study-form',
-      arguments: FormArgs(
-        mode: FormMode.edit,
-        course: course,
-        note: note,
-        isHomework: note.isHomework,
-      ),
+      title: entry.isHomework ? 'Hapus Tugas?' : 'Hapus Catatan?',
+      message: 'Yakin ingin menghapus "${entry.title}"?',
+      confirmLabel: 'Hapus',
     );
-    if (!mounted) return;
-    if (result is CourseNote) {
-      setState(() {
-        StudyListRepository.updateNoteInCourse(course.id, result);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Catatan "${result.title}" diperbarui'),
-          backgroundColor: kPrimary,
-        ),
+    if (!confirmed) return;
+    try {
+      await CourseEntryService.deleteEntry(_course.id!, entry.id!);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        '"${entry.title}" berhasil dihapus.',
+        backgroundColor: kSuccess,
       );
+      await _loadData();
+    } on ApiException catch (e) {
+      if (mounted) handleApiError(context, e);
     }
-  }
-
-  void _showNoteBottomSheet(CourseItem course, CourseNote note) {
-    final textTheme = Theme.of(context).textTheme;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => Container(
-        decoration: const BoxDecoration(
-          color: kSurface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: kTextSecondary.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                note.title,
-                style: textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: kTextPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.calendar_today_rounded,
-                    size: 16,
-                    color: kTextSecondary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    note.date,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: kTextSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _editNote(course, note);
-                      },
-                      icon: const Icon(Icons.edit_rounded, size: 18),
-                      label: const Text('Edit'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _confirmDeleteNote(course, note);
-                      },
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('Hapus'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kError,
-                        foregroundColor: kOnPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _confirmDeleteNote(CourseItem course, CourseNote note) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Hapus Catatan'),
-        content: Text('Yakin ingin menghapus "${note.title}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              setState(() {
-                StudyListRepository.deleteNoteFromCourse(course.id, note.id);
-              });
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text('Catatan "${note.title}" dihapus'),
-                    backgroundColor: kError,
-                    action: SnackBarAction(
-                      label: 'BATAL',
-                      textColor: kOnPrimary,
-                      onPressed: () {
-                        if (!mounted) return;
-                        setState(() {
-                          StudyListRepository.addNoteToCourse(course.id, note);
-                        });
-                      },
-                    ),
-                  ),
-                );
-            },
-            style: FilledButton.styleFrom(backgroundColor: kError),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final course = _course;
-    final textTheme = Theme.of(context).textTheme;
-    final visibleNotes = _visibleNotes;
+    final entries = _isHomeworkTab ? _homework : _notes;
 
     return Scaffold(
       backgroundColor: kBackground,
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: DetailAppBar(
-                title: 'Back to Study List',
-                onBack: () => Navigator.pop(context),
-                onEdit: () => _editCourse(course),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: CourseDetailCard(course: course),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: SegmentedTabToggle(
-                  selectedIndex: _selectedTab,
-                  onChanged: (index) {
-                    setState(() {
-                      _selectedTab = index;
-                    });
-                  },
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _selectedTab == 0 ? 'Course Notes' : 'Homework',
-                      style: textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: kTextPrimary,
-                      ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => _addNote(course),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(_selectedTab == 0 ? 'Add Note' : 'Add Task'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kPrimary,
-                        foregroundColor: kOnPrimary,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: NoteListSection(
-                notes: visibleNotes,
-                onNoteTap: (note) => _showNoteBottomSheet(course, note),
-                onNoteDelete: (note) => _confirmDeleteNote(course, note),
-                onNoteEdit: (note) => _editNote(course, note),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          ],
+        child: RefreshIndicator(
+          onRefresh: _loadData,
+          // Item 0 adalah info mata kuliah, item 1 pesan loading/kosong,
+          // sisanya catatan atau tugas dari API.
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 32),
+            itemCount: entries.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return _buildHeader();
+              if (index == 1) return _buildStatus(entries.isEmpty);
+              final entry = entries[index - 2];
+              return EntryCard(
+                entry: entry,
+                onTap: () => _openEntryDetail(entry),
+                onEdit: () => _openEntryForm(entry),
+                onDelete: () => _deleteEntry(entry),
+                onToggleDone: entry.isHomework
+                    ? () => _toggleDone(entry)
+                    : null,
+              );
+            },
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildStatus(bool isEmpty) {
+    if (!_isLoaded) {
+      return LoadingOrError(errorMessage: _errorMessage, onRetry: _retry);
+    }
+    if (!isEmpty) return const SizedBox.shrink();
+    return EmptyMessage(
+      icon: Icons.note_add_rounded,
+      title: _isHomeworkTab ? 'Belum ada tugas' : 'Belum ada catatan',
+      message: 'Tekan tombol Tambah untuk membuat yang pertama.',
+    );
+  }
+
+  Widget _buildHeader() {
+    final semesterName =
+        _semesters.where((s) => s.id == _course.semesterId).firstOrNull?.name ??
+        '-';
+
+    return Column(
+      children: [
+        DetailAppBar(
+          title: 'Kembali ke Study List',
+          onBack: () => Navigator.pop(context),
+          onEdit: _isLoaded ? _editCourse : null,
+        ),
+        CourseDetailCard(course: _course, semesterName: semesterName),
+        TabBar(
+          controller: _tabController,
+          tabs: [
+            Tab(text: 'Catatan (${_notes.length})'),
+            Tab(text: 'Tugas (${_homework.length})'),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _isHomeworkTab ? 'Daftar Tugas' : 'Daftar Catatan',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _isLoaded ? () => _openEntryForm() : null,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Tambah'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

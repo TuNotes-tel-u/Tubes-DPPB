@@ -143,7 +143,9 @@ class AuthPrimaryButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+
+  /// Null saat proses berjalan supaya tombol tidak bisa ditekan dua kali.
+  final VoidCallback? onPressed;
   final IconData? icon;
 
   @override

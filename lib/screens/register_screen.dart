@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import '../models/user_model.dart';
-import '../utils/notes_repository.dart';
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 import '../utils/notifier.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_widgets.dart';
@@ -19,6 +19,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _usernameController = TextEditingController();
   bool _agreedToTerms = false;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -53,10 +54,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  void _handleRegister() {
+  Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
     final username = _usernameController.text.trim();
 
     final validationError = AppValidators.nameError(name) ??
@@ -71,30 +73,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    final isEmailTaken = NotesRepository.registeredUsers.any(
-      (u) => u.email.toLowerCase() == email.toLowerCase(),
-    );
-    if (isEmailTaken) {
-      showAppSnackBar(
-        context,
-        'Email sudah terdaftar! Silakan login atau gunakan email lain.',
-        backgroundColor: Colors.red.shade700,
-      );
-      return;
-    }
-
-    if (username.isNotEmpty &&
-        NotesRepository.registeredUsers.any(
-          (u) => u.username?.toLowerCase() == username.toLowerCase(),
-        )) {
-      showAppSnackBar(
-        context,
-        'Username sudah dipakai! Silakan pilih username lain.',
-        backgroundColor: Colors.red.shade700,
-      );
-      return;
-    }
-
     if (!_agreedToTerms) {
       showAppSnackBar(
         context,
@@ -104,21 +82,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    final newUser = UserModel(
-      id: NotesRepository.registeredUsers.length + 1,
-      name: name,
-      email: email,
-      password: password,
-      username: username.isEmpty ? null : username,
-    );
-    NotesRepository.registeredUsers.add(newUser);
-
-    showAppSnackBar(
-      context,
-      'Registrasi berhasil! Silakan login dengan akun Anda.',
-      backgroundColor: Colors.green.shade700,
-    );
-    Navigator.pushReplacementNamed(context, '/login');
+    setState(() => _isLoading = true);
+    try {
+      await AuthService.register(
+        name: name,
+        email: email,
+        password: password,
+        username: username.isEmpty ? null : username,
+      );
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Registrasi berhasil! Silakan login dengan akun Anda.',
+        backgroundColor: Colors.green.shade700,
+      );
+      Navigator.pushReplacementNamed(context, '/login');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      showAppSnackBar(
+        context,
+        e.message,
+        backgroundColor: Colors.red.shade700,
+      );
+    }
   }
 
   @override
@@ -232,9 +219,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 26),
                     AuthPrimaryButton(
-                      label: 'Register Now',
+                      label: _isLoading ? 'Registering...' : 'Register Now',
                       icon: Icons.person_add_alt_1_rounded,
-                      onPressed: _handleRegister,
+                      onPressed: _isLoading ? null : _handleRegister,
                     ),
                     const SizedBox(height: 30),
                     const Text(

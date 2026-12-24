@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -37,11 +38,22 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    _navTimer = Timer(const Duration(milliseconds: 1800), () {
-      if (mounted) {
-        Navigator.pushReplacementNamed(context, '/register');
-      }
-    });
+    // Cek token dimulai bersamaan dengan animasi splash
+    final session = AuthService.restoreSession();
+    _navTimer = Timer(
+      const Duration(milliseconds: 1800),
+      () => _openFirstScreen(session),
+    );
+  }
+
+  /// Kalau token yang tersimpan masih berlaku, langsung ke dashboard.
+  Future<void> _openFirstScreen(Future<bool> session) async {
+    final isLoggedIn = await session;
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(
+      context,
+      isLoggedIn ? '/dashboard' : '/register',
+    );
   }
 
   @override

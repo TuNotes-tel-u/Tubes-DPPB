@@ -139,17 +139,17 @@ class CourseCard extends StatelessWidget {
             const SizedBox(height: 10),
             _MetaRow(
               icon: Icons.person_rounded,
-              text: course.instructor,
+              text: course.instructor.isEmpty ? '-' : course.instructor,
             ),
             const SizedBox(height: 5),
             _MetaRow(
               icon: Icons.location_on_rounded,
-              text: course.location,
+              text: course.location.isEmpty ? '-' : course.location,
             ),
             const SizedBox(height: 5),
             _MetaRow(
-              icon: Icons.description_outlined,
-              text: '${course.notesCount} catatan',
+              icon: Icons.flag_outlined,
+              text: course.isCompleted ? 'Selesai' : 'Aktif',
             ),
             const Spacer(),
             SizedBox(

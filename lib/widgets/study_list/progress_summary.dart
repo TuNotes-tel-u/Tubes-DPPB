@@ -3,13 +3,13 @@ import '../../theme/app_theme.dart';
 
 class ProgressSummary extends StatelessWidget {
   final int totalCourses;
-  final int totalNotes;
+  final int completedCourses;
   final int activeSemesters;
 
   const ProgressSummary({
     super.key,
     required this.totalCourses,
-    required this.totalNotes,
+    required this.completedCourses,
     required this.activeSemesters,
   });
 
@@ -46,9 +46,9 @@ class ProgressSummary extends StatelessWidget {
                 child: _ProgressBox(
                   backgroundColor: const Color(0xFFECFDF5),
                   iconColor: kSuccess,
-                  iconData: Icons.description_rounded,
-                  number: totalNotes.toString(),
-                  label: 'Catatan',
+                  iconData: Icons.check_circle_rounded,
+                  number: completedCourses.toString(),
+                  label: 'Selesai',
                 ),
               ),
               const SizedBox(width: 10),

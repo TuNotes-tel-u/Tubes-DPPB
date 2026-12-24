@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 
 class DetailAppBar extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   const DetailAppBar({
     super.key,
@@ -54,7 +55,7 @@ class DetailAppBar extends StatelessWidget {
           FilledButton.icon(
             onPressed: onEdit,
             icon: const Icon(Icons.edit_rounded, size: 16),
-            label: const Text('Edit Course'),
+            label: const Text('Edit'),
             style: FilledButton.styleFrom(
               backgroundColor: kPrimary,
               foregroundColor: kOnPrimary,

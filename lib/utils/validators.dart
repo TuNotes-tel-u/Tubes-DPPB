@@ -1,7 +1,7 @@
 /// Validasi input yang dipakai bersama oleh form Login dan Register.
 /// Dipisah di folder utils agar aturan validasi tidak duplikat antar screen.
 class AppValidators {
-  static const int minPasswordLength = 6;
+  static const int minPasswordLength = 8;
 
   static final RegExp _emailPattern = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
 

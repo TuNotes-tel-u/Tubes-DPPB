@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../models/tunotes_models.dart';
+import '../services/api_client.dart';
+import '../services/study_list_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/study_list_repository.dart';
+import '../utils/api_error.dart';
+import '../utils/notifier.dart';
+import '../widgets/load_state.dart';
 import '../widgets/profile_sheet.dart';
 import '../widgets/study_list/progress_summary.dart';
 import '../widgets/study_list/semester_group.dart';
@@ -15,69 +22,134 @@ class StudyListScreen extends StatefulWidget {
 }
 
 class _StudyListScreenState extends State<StudyListScreen> {
-  String? _selectedSemesterFilter; // null = Semua Semester
+  // Null selama data pertama kali dimuat
+  List<Semester>? _semesters;
+  List<CourseItem> _courses = [];
+  String? _errorMessage;
+  int? _selectedSemesterId; // null = Semua Semester
 
-  List<String> get _semesterKeys => StudyListRepository.semesterKeys;
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
 
-  List<String> _getFilteredSemesters() {
-    if (_selectedSemesterFilter == null) {
-      return _semesterKeys;
+  Future<void> _loadData() async {
+    try {
+      final (semesters, courses) = await (
+        StudyListService.fetchSemesters(),
+        StudyListService.fetchCourses(),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _semesters = semesters;
+        _courses = courses;
+        _errorMessage = null;
+      });
+    } on ParallelWaitError catch (e) {
+      final (semesterError, courseError) =
+          e.errors as (AsyncError?, AsyncError?);
+      _showLoadError((semesterError ?? courseError)!.error);
     }
-    return _semesterKeys.where((s) => s == _selectedSemesterFilter).toList();
+  }
+
+  void _showLoadError(Object error) {
+    if (!mounted) return;
+    final apiError = error is ApiException
+        ? error
+        : const ApiException('Data dari server tidak bisa dibaca.');
+    if (_semesters == null) {
+      setState(() => _errorMessage = apiError.message);
+    }
+    handleApiError(context, apiError);
+  }
+
+  void _retry() {
+    setState(() => _errorMessage = null);
+    _loadData();
+  }
+
+  /// Daftar semester yang tampil beserta mata kuliahnya.
+  List<(Semester?, List<CourseItem>)> _visibleGroups() {
+    final semesters = _semesters ?? [];
+    final groups = <(Semester?, List<CourseItem>)>[
+      for (final semester in semesters)
+        if (_selectedSemesterId == null || _selectedSemesterId == semester.id)
+          (
+            semester,
+            _courses.where((c) => c.semesterId == semester.id).toList(),
+          ),
+    ];
+    if (_selectedSemesterId == null) {
+      final ids = semesters.map((s) => s.id).toSet();
+      final others = _courses
+          .where((c) => !ids.contains(c.semesterId))
+          .toList();
+      if (others.isNotEmpty) groups.add((null, others));
+    }
+    return groups;
   }
 
   Future<void> _openCourseDetail(CourseItem course) async {
-    await Navigator.pushNamed(
-      context,
-      '/study-detail',
-      arguments: course,
-    );
-    if (mounted) setState(() {});
+    await Navigator.pushNamed(context, '/study-detail', arguments: course);
+    if (mounted) await _loadData();
   }
 
-  Future<void> _openAddCourse(String semesterKey) async {
-    final result = await Navigator.pushNamed(
+  Future<void> _openCourseForm({int? semesterId, CourseItem? course}) async {
+    final saved = await Navigator.pushNamed(
       context,
       '/study-form',
-      arguments: FormArgs(
-        mode: FormMode.add,
-        semesterKey: semesterKey,
-      ),
-    );
-    if (!mounted) return;
-    if (result is CourseItem) {
-      setState(() {
-        StudyListRepository.addCourse(result);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Mata kuliah "${result.name}" berhasil ditambahkan.'),
-          backgroundColor: kSuccess,
-        ),
-      );
-    }
-  }
-
-  Future<void> _openEditCourse(CourseItem course) async {
-    final result = await Navigator.pushNamed(
-      context,
-      '/study-form',
-      arguments: FormArgs(
-        mode: FormMode.edit,
+      arguments: CourseFormArgs(
+        semesters: _semesters ?? [],
+        semesterId: semesterId,
         course: course,
       ),
     );
-    if (!mounted) return;
-    if (result is CourseItem) {
-      setState(() {
-        StudyListRepository.updateCourse(result);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Mata kuliah "${result.name}" berhasil diperbarui.'),
-          backgroundColor: kPrimary,
-        ),
+    if (!mounted || saved is! CourseItem) return;
+    showAppSnackBar(
+      context,
+      course == null
+          ? 'Mata kuliah "${saved.name}" berhasil ditambahkan.'
+          : 'Mata kuliah "${saved.name}" berhasil diperbarui.',
+      backgroundColor: kSuccess,
+    );
+    await _loadData();
+  }
+
+  Future<void> _addSemester(String name) async {
+    try {
+      final semester = await StudyListService.addSemester(name);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Semester "${semester.name}" berhasil ditambahkan.',
+        backgroundColor: kSuccess,
       );
+      await _loadData();
+    } on ApiException catch (e) {
+      if (mounted) handleApiError(context, e);
+    }
+  }
+
+  Future<void> _deleteCourse(CourseItem course) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Hapus Mata Kuliah?',
+      message: '"${course.name}" beserta catatan dan tugasnya akan dihapus.',
+      confirmLabel: 'Hapus',
+    );
+    if (!confirmed) return;
+    try {
+      await StudyListService.deleteCourse(course.id!);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Mata kuliah "${course.name}" berhasil dihapus.',
+        backgroundColor: kSuccess,
+      );
+      await _loadData();
+    } on ApiException catch (e) {
+      if (mounted) handleApiError(context, e);
     }
   }
 
@@ -103,21 +175,24 @@ class _StudyListScreenState extends State<StudyListScreen> {
           children: [
             Text(
               'Tambah Semester Baru',
-              style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: kTextPrimary,
-                  ),
+              style: Theme.of(sheetContext).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700, color: kTextPrimary),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: nameController,
+              maxLength: 50,
               decoration: InputDecoration(
                 labelText: 'Nama Semester',
                 hintText: 'contoh: 2026 Ganjil',
-                prefixIcon:
-                    const Icon(Icons.calendar_month_rounded, color: kPrimary),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                counterText: '',
+                prefixIcon: const Icon(
+                  Icons.calendar_month_rounded,
+                  color: kPrimary,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 filled: true,
                 fillColor: kSurface,
               ),
@@ -138,18 +213,8 @@ class _StudyListScreenState extends State<StudyListScreen> {
                     onPressed: () {
                       final name = nameController.text.trim();
                       if (name.isNotEmpty) {
-                        setState(() {
-                          StudyListRepository.addSemester(name);
-                          _selectedSemesterFilter = name;
-                        });
                         Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content:
-                                Text('Semester "$name" berhasil ditambahkan.'),
-                            backgroundColor: kSuccess,
-                          ),
-                        );
+                        _addSemester(name);
                       }
                     },
                     child: const Text('Tambah'),
@@ -164,181 +229,170 @@ class _StudyListScreenState extends State<StudyListScreen> {
     ).whenComplete(nameController.dispose);
   }
 
-  void _confirmDeleteCourse(CourseItem course) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Hapus Mata Kuliah?'),
-        content: Text(
-          '"${course.name}" akan dihapus dari ${course.semester}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              setState(() {
-                StudyListRepository.deleteCourse(course);
-              });
-              Navigator.pop(dialogContext);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content:
-                      Text('Mata kuliah "${course.name}" berhasil dihapus.'),
-                  backgroundColor: kError,
-                ),
-              );
-            },
-            style: FilledButton.styleFrom(backgroundColor: kError),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final filteredSemesters = _getFilteredSemesters();
+    final groups = _visibleGroups();
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool isWideScreen = constraints.maxWidth >= 600;
 
         final mainBody = SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Container(
-                  color: kSurface,
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Study List – Rencana Belajar',
-                        style: textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: kTextPrimary,
-                          fontSize: 22,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Kelola daftar mata kuliah per semester dan hubungkan dengan catatan kuliahmu.',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: kTextSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 46,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              decoration: BoxDecoration(
-                                color: kSurface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: kBorder, width: 1),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: _selectedSemesterFilter ?? '',
-                                  isExpanded: true,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: kTextSecondary,
-                                  ),
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: kTextPrimary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  items: [
-                                    const DropdownMenuItem<String>(
-                                      value: '',
-                                      child: Text('Semua Semester'),
-                                    ),
-                                    ..._semesterKeys.map((semester) {
-                                      return DropdownMenuItem<String>(
-                                        value: semester,
-                                        child: Text(
-                                          semester,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      );
-                                    }),
-                                  ],
-                                  onChanged: (value) {
-                                    setState(() {
-                                      _selectedSemesterFilter =
-                                          (value == null || value.isEmpty)
-                                              ? null
-                                              : value;
-                                    });
-                                  },
-                                ),
-                              ),
-                            ),
+          child: RefreshIndicator(
+            onRefresh: _loadData,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Container(
+                    color: kSurface,
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Study List – Rencana Belajar',
+                          style: textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: kTextPrimary,
+                            fontSize: 22,
                           ),
-                          const SizedBox(width: 10),
-                          SizedBox(
-                            height: 46,
-                            child: FilledButton.icon(
-                              onPressed: _showAddSemesterModal,
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Semester'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: kPrimary,
-                                foregroundColor: kOnPrimary,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
-                                shape: RoundedRectangleBorder(
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Kelola daftar mata kuliah per semester dan hubungkan dengan catatan kuliahmu.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: kTextSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 46,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: kSurface,
                                   borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: kBorder, width: 1),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<int?>(
+                                    value: _selectedSemesterId,
+                                    isExpanded: true,
+                                    icon: const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: kTextSecondary,
+                                    ),
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: kTextPrimary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    items: [
+                                      const DropdownMenuItem<int?>(
+                                        value: null,
+                                        child: Text('Semua Semester'),
+                                      ),
+                                      ...?_semesters?.map((semester) {
+                                        return DropdownMenuItem<int?>(
+                                          value: semester.id,
+                                          child: Text(
+                                            semester.name,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        );
+                                      }),
+                                    ],
+                                    onChanged: (value) {
+                                      setState(
+                                        () => _selectedSemesterId = value,
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 46,
+                              child: FilledButton.icon(
+                                onPressed: _showAddSemesterModal,
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Semester'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: kPrimary,
+                                  foregroundColor: kOnPrimary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverList.builder(
-                  itemCount: filteredSemesters.length,
-                  itemBuilder: (context, index) {
-                    final semesterKey = filteredSemesters[index];
-                    final courses =
-                        StudyListRepository.coursesBySemester[semesterKey] ??
-                            [];
-                    return SemesterGroup(
-                      semesterName: semesterKey,
-                      courses: courses,
-                      onCourseTap: _openCourseDetail,
-                      onAddCourse: () => _openAddCourse(semesterKey),
-                      onEditCourse: _openEditCourse,
-                      onDeleteCourse: _confirmDeleteCourse,
-                    );
-                  },
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: ProgressSummary(
-                  totalCourses: StudyListRepository.totalCourses,
-                  totalNotes: StudyListRepository.totalNotes,
-                  activeSemesters: StudyListRepository.activeSemesters,
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            ],
+                if (_semesters == null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: LoadingOrError(
+                      errorMessage: _errorMessage,
+                      onRetry: _retry,
+                    ),
+                  )
+                else ...[
+                  if (groups.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: EmptyMessage(
+                        icon: Icons.calendar_month_rounded,
+                        title: 'Belum ada semester',
+                        message: 'Tekan tombol Semester untuk menambahkan.',
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList.builder(
+                      itemCount: groups.length,
+                      itemBuilder: (context, index) {
+                        final (semester, courses) = groups[index];
+                        return SemesterGroup(
+                          semesterName: semester?.name ?? 'Tanpa Semester',
+                          courses: courses,
+                          onCourseTap: _openCourseDetail,
+                          onAddCourse: () =>
+                              _openCourseForm(semesterId: semester?.id),
+                          onEditCourse: (course) => _openCourseForm(
+                            semesterId: course.semesterId,
+                            course: course,
+                          ),
+                          onDeleteCourse: _deleteCourse,
+                        );
+                      },
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: ProgressSummary(
+                      totalCourses: _courses.length,
+                      completedCourses: _courses
+                          .where((c) => c.isCompleted)
+                          .length,
+                      activeSemesters: _semesters!.length,
+                    ),
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
+            ),
           ),
         );
 
