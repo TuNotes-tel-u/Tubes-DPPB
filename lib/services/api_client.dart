@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import 'local_api.dart';
 import 'token_storage.dart';
 
 /// Error dari API dengan pesan yang siap ditampilkan ke pengguna.
@@ -28,8 +29,13 @@ class ApiClient {
 
   static const Duration _timeout = Duration(seconds: 20);
 
-  static http.Client _http = http.Client();
-  static String _baseUrl = ApiConfig.baseUrl;
+  // Selama alamat API kosong, request dilayani data lokal di LocalApi.
+  static http.Client _http = ApiConfig.baseUrl.isEmpty
+      ? LocalApi()
+      : http.Client();
+  static String _baseUrl = ApiConfig.baseUrl.isEmpty
+      ? 'http://lokal'
+      : ApiConfig.baseUrl;
   static Future<bool>? _refreshing;
 
   @visibleForTesting
@@ -62,13 +68,6 @@ class ApiClient {
     Map<String, String>? query,
     bool withToken = true,
   }) async {
-    if (_baseUrl.isEmpty) {
-      throw const ApiException(
-        'Alamat API belum diatur. Jalankan dengan '
-        '--dart-define-from-file=env.json',
-      );
-    }
-
     var response = await _request(method, path, body, query, withToken);
 
     // Access token habis: tukar refresh token sekali, lalu ulangi request.

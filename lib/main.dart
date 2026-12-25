@@ -8,6 +8,7 @@ import 'screens/entry_detail_screen.dart';
 import 'screens/entry_form_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/my_notes_screen.dart';
+import 'screens/notes_ai_screen.dart';
 import 'screens/reading_board_screen.dart';
 import 'screens/reading_detail_screen.dart';
 import 'screens/reading_form_screen.dart';
@@ -66,6 +67,14 @@ class TuNotesApp extends StatelessWidget {
             return MaterialPageRoute(
               settings: settings,
               builder: (_) => UpdateNotesScreen(note: note),
+            );
+          case '/notes-ai':
+            final args = settings.arguments;
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => NotesAiScreen(
+                initialNote: args is EntryDetailArgs ? args : null,
+              ),
             );
           case '/study-detail':
             final args = settings.arguments;
