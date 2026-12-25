@@ -10,14 +10,16 @@ URL API: (isi alamat hosting kelompok)
 |---|---|---|---|---|
 | Naufal Azmi Alghifari | 607012500063 | Study List, `/study-list` | Catatan dan tugas mata kuliah, `/study-list/{id}/entries` | Study List, Detail Mata Kuliah, Form Mata Kuliah, Detail Catatan/Tugas, Form Catatan/Tugas, Notes AI |
 | Muhammad Reeyhan | | | | |
-| Afifa | | | | |
+| Afifa | | Notes Read, `/readings` | Profile, `/profiles` | Notes Read, Statistik Notes Read, Profil Saya, Favorit |
 
-Method yang dipakai di bagian Naufal:
+Method yang dipakai:
 
 | Endpoint | GET | POST | PUT/PATCH | DELETE |
 |---|---|---|---|---|
 | `/study-list` | Study List, Detail | Form tambah | Form edit (PUT) | Menu titik tiga di kartu |
 | `/study-list/{id}/entries` | Detail Mata Kuliah | Form tambah | Form edit (PUT), tandai tugas selesai (PATCH) | Tombol hapus |
+| `/readings` | Notes Read, Statistik | Pop-up tambah | Pop-up edit (PUT) | Tombol hapus |
+| `/profiles` | Profil Saya | Pop-up tambah | Pop-up edit (PUT) | Tombol hapus |
 
 ## Cara menjalankan
 

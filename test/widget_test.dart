@@ -47,7 +47,7 @@ void main() {
 
     await tester.tap(find.text('Notes Read'));
     await tester.pumpAndSettle();
-    expect(find.text('Total Catatan'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
     expect(find.text('Algoritma dan Struktur Data'), findsWidgets);
 
     await tester.pageBack();
