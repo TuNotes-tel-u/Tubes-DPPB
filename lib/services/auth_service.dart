@@ -1,7 +1,6 @@
 import '../models/user_model.dart';
 import '../utils/notes_repository.dart';
 import 'api_client.dart';
-import 'study_list_service.dart';
 import 'token_storage.dart';
 
 /// Login, register, dan logout lewat REST API.
@@ -55,7 +54,6 @@ class AuthService {
       // Token di perangkat tetap dihapus walaupun server tidak terjangkau.
     } finally {
       await TokenStorage.clear();
-      StudyListService.lastTotalCourses = 0;
     }
   }
 
@@ -68,12 +66,6 @@ class AuthService {
   }
 
   static void _setCurrentUser(Map<String, dynamic> user) {
-    NotesRepository.currentUser = UserModel(
-      id: user['id'] as int,
-      name: user['name'] as String,
-      email: user['email'] as String,
-      password: '',
-      username: user['username'] as String?,
-    );
+    NotesRepository.currentUser = UserModel.fromJson(user);
   }
 }

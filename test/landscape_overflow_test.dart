@@ -6,12 +6,12 @@ import 'package:proyek_asesment2_dppb/screens/dashboard_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/detail_my_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/entry_detail_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/entry_form_screen.dart';
+import 'package:proyek_asesment2_dppb/screens/favorite_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/login_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/my_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/notes_ai_screen.dart';
+import 'package:proyek_asesment2_dppb/screens/profile_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_board_screen.dart';
-import 'package:proyek_asesment2_dppb/screens/reading_detail_screen.dart';
-import 'package:proyek_asesment2_dppb/screens/reading_form_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_stats_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/register_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/splash_screen.dart';
@@ -22,7 +22,6 @@ import 'package:proyek_asesment2_dppb/screens/update_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/upload_notes_screen.dart';
 import 'package:proyek_asesment2_dppb/theme/app_theme.dart';
 import 'package:proyek_asesment2_dppb/utils/notes_repository.dart';
-import 'package:proyek_asesment2_dppb/utils/reading_data.dart';
 
 import 'fake_api.dart';
 
@@ -46,6 +45,8 @@ Widget _wrap(Widget child) {
       '/study-list': (_) => const StudyListScreen(),
       '/notes-read': (_) => const ReadingBoardScreen(),
       '/reading-stats': (_) => const ReadingStatsScreen(),
+      '/profile': (_) => const ProfileScreen(),
+      '/favorites': (_) => const FavoriteScreen(),
       '/upload-notes': (_) => const UploadNotesScreen(),
     },
   );
@@ -89,9 +90,9 @@ Map<String, Widget> _screens() {
       args: EntryDetailArgs(course: course, entry: entry),
     ),
     'ReadingBoardScreen': const ReadingBoardScreen(),
-    'ReadingDetailScreen': ReadingDetailScreen(reading: readingList.first),
-    'ReadingFormScreen': const ReadingFormScreen(),
     'ReadingStatsScreen': const ReadingStatsScreen(),
+    'ProfileScreen': const ProfileScreen(),
+    'FavoriteScreen': const FavoriteScreen(),
   };
 }
 
@@ -171,39 +172,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('bottom sheet ubah progress bebas overflow', (tester) async {
+    testWidgets('AlertDialog ubah dan hapus Notes Read bebas overflow', (
+      tester,
+    ) async {
       _useLandscape(tester);
       await tester.pumpWidget(_wrap(const ReadingBoardScreen()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      final progressButton = find.text('Ubah Progress').first;
-      await tester.ensureVisible(progressButton);
-      await tester.pump();
-      await tester.tap(progressButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      for (final (icon, title) in [
+        (Icons.edit_outlined, 'Ubah Notes Read'),
+        (Icons.delete_outline, 'Hapus Notes Read?'),
+      ]) {
+        await tester.ensureVisible(find.byIcon(icon).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(icon).first);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Ubah Progress Bacaan'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.text(title), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-    testWidgets('AlertDialog hapus bacaan bebas overflow', (tester) async {
-      _useLandscape(tester);
-      await tester.pumpWidget(_wrap(const ReadingBoardScreen()));
-      await tester.pump();
-
-      final moreButton = find.byIcon(Icons.more_horiz_rounded).first;
-      await tester.ensureVisible(moreButton);
-      await tester.pump();
-      await tester.tap(moreButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Hapus dari Notes Read'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(find.text('Hapus dari Notes Read?'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('AlertDialog tambah kategori bebas overflow', (tester) async {

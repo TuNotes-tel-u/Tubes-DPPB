@@ -33,6 +33,17 @@ class FakeApi {
     },
   ];
 
+  final List<Map<String, dynamic>> readings = [
+    {
+      'id': 1,
+      'note_title': 'Algoritma dan Struktur Data',
+      'status': 'Sedang Dipelajari',
+      'progress': 50,
+      'target_date': '2026-12-30',
+    },
+  ];
+  final List<Map<String, dynamic>> profiles = [];
+
   /// Token yang dianggap masih berlaku.
   String validToken = 'token-1';
   bool refreshWorks = true;
@@ -96,6 +107,19 @@ class FakeApi {
         final type = request.url.queryParameters['type'];
         return list.where((e) => e['type'] == type).toList();
       });
+    }
+    if (path.startsWith('/readings') || path.startsWith('/profiles')) {
+      final response = _crud(
+        request,
+        path,
+        body,
+        path.startsWith('/readings') ? readings : profiles,
+        (list) => list,
+      );
+      // Kedua endpoint ini membungkus hasilnya di dalam "data"
+      return response.statusCode == 204
+          ? response
+          : _json({'data': jsonDecode(response.body)}, response.statusCode);
     }
     return _crud(
       request,

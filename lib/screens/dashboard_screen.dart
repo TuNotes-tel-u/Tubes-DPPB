@@ -303,14 +303,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   child: _buildFeatureShortcut(
                                     icon: Icons.favorite_rounded,
                                     label: 'Favorit',
-                                    onTap: () {
-                                      final favCount = NotesRepository.notes
-                                          .where((n) => n.isFavorite)
-                                          .length;
-                                      showAppSnackBar(
-                                        context,
-                                        'Anda memiliki $favCount catatan favorit.',
-                                      );
+                                    onTap: () async {
+                                      await Navigator.pushNamed(
+                                          context, '/favorites');
+                                      // Status favorit bisa berubah di sana
+                                      if (mounted) setState(() {});
                                     },
                                   ),
                                 ),

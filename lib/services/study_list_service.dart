@@ -3,9 +3,6 @@ import 'api_client.dart';
 
 /// CRUD 1: mata kuliah pada Study List (/study-list) dan daftar semester.
 class StudyListService {
-  /// Jumlah mata kuliah terakhir yang dimuat, dipakai ringkasan di Profile.
-  static int lastTotalCourses = 0;
-
   // GET /semesters
   static Future<List<Semester>> fetchSemesters() async {
     final response = await ApiClient.get('/semesters') as List;
@@ -38,7 +35,6 @@ class StudyListService {
       lastPage = response['last_page'] as int;
       page++;
     } while (page <= lastPage);
-    lastTotalCourses = courses.length;
     return courses;
   }
 

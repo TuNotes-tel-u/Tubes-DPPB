@@ -60,7 +60,29 @@ class LocalApi extends http.BaseClient {
       },
   ];
 
+  final List<Map<String, dynamic>> _readings = [
+    for (final (i, (title, _)) in _noteContents.indexed)
+      _withProgress({
+        'id': i + 1,
+        'note_title': title,
+        'status': const ['Selesai', 'Sedang Dipelajari', 'Belum Dibaca'][i % 3],
+        'target_date': '2026-12-${(i % 5 + 26)}',
+      }),
+  ];
+
+  final List<Map<String, dynamic>> _profiles = [];
+
   int _nextId = 1000;
+
+  /// Di server, progress Notes Read selalu mengikuti status.
+  static Map<String, dynamic> _withProgress(Map<String, dynamic> reading) => {
+        ...reading,
+        'progress': switch (reading['status']) {
+          'Selesai' => 100,
+          'Sedang Dipelajari' => 50,
+          _ => 0,
+        },
+      };
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -93,6 +115,31 @@ class LocalApi extends http.BaseClient {
           return _error('Nama semester sudah ada.');
         }
         return _insert(_semesters, body);
+      case ['readings']:
+        if (method == 'GET') {
+          return (200, {'data': _readings.reversed.toList(), 'last_page': 1});
+        }
+        return _wrap(_insert(_readings, _withProgress(body)));
+      case ['readings', final id]:
+        final result = _item(
+          method,
+          _readings,
+          int.parse(id),
+          body.isEmpty ? body : _withProgress(body),
+        );
+        return method == 'GET' ? result : _wrap(result);
+      case ['profiles']:
+        if (method == 'GET') {
+          final mine = _profiles
+              .where((p) => p['user_id'] == _currentUser['id'])
+              .toList();
+          return (200, {'data': mine});
+        }
+        return _wrap(
+          _insert(_profiles, {...body, 'user_id': _currentUser['id']}),
+        );
+      case ['profiles', final id]:
+        return _wrap(_item(method, _profiles, int.parse(id), body));
       case ['study-list']:
         if (method == 'GET') {
           final sorted = [..._courses]
@@ -166,6 +213,12 @@ class LocalApi extends http.BaseClient {
   (int, Object?) _codeUsed() => _error('Kode mata kuliah sudah dipakai.');
 
   (int, Object?) _error(String message) => (422, {'message': message});
+
+  /// Endpoint readings dan profiles membungkus hasilnya di dalam "data".
+  (int, Object?) _wrap((int, Object?) result) {
+    final (status, data) = result;
+    return status >= 400 || data == null ? result : (status, {'data': data});
+  }
 
   (int, Object?) _insert(
     List<Map<String, dynamic>> list,
