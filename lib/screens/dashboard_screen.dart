@@ -282,9 +282,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   child: _buildFeatureShortcut(
                                     icon: Icons.smart_toy_rounded,
                                     label: 'Notes AI',
-                                    onTap: () => showAppSnackBar(
+                                    onTap: () => Navigator.pushNamed(
                                       context,
-                                      'Membuka ringkasan cerdas Notes AI',
+                                      '/notes-ai',
                                     ),
                                   ),
                                 ),

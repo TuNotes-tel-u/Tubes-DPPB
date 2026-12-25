@@ -139,6 +139,7 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
               ),
             const SizedBox(height: 12),
             Card(
+              margin: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
@@ -146,6 +147,19 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                   style: textTheme.bodyLarge?.copyWith(height: 1.5),
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/notes-ai',
+                arguments: EntryDetailArgs(
+                  course: widget.args.course,
+                  entry: _entry,
+                ),
+              ),
+              icon: const Icon(Icons.smart_toy_rounded),
+              label: const Text('Tanya Notes AI'),
             ),
           ],
         ),

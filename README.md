@@ -8,7 +8,7 @@ URL API: (isi alamat hosting kelompok)
 
 | Nama | NIM | CRUD 1 | CRUD 2 | Halaman |
 |---|---|---|---|---|
-| Naufal Azmi Alghifari | 607012500063 | Study List, `/study-list` | Catatan dan tugas mata kuliah, `/study-list/{id}/entries` | Study List, Detail Mata Kuliah, Form Mata Kuliah, Detail Catatan/Tugas, Form Catatan/Tugas |
+| Naufal Azmi Alghifari | 607012500063 | Study List, `/study-list` | Catatan dan tugas mata kuliah, `/study-list/{id}/entries` | Study List, Detail Mata Kuliah, Form Mata Kuliah, Detail Catatan/Tugas, Form Catatan/Tugas, Notes AI |
 | Muhammad Reeyhan | | | | |
 | Afifa | | | | |
 
@@ -21,6 +21,10 @@ Method yang dipakai di bagian Naufal:
 
 ## Cara menjalankan
 
+Selama API belum di-hosting, aplikasi bisa langsung dijalankan dengan `flutter run`. Datanya memakai data contoh di `lib/services/local_api.dart` dan hilang saat aplikasi ditutup. Akun contoh: `lani@student.telkomuniversity.ac.id`, password `123456`.
+
+Kalau API sudah di-hosting:
+
 1. Salin `env.example.json` menjadi `env.json`, lalu isi alamat API dan API key. File `env.json` tidak ikut di-commit.
 2. Jalankan:
 
@@ -32,6 +36,10 @@ flutter run --dart-define-from-file=env.json
 Build APK juga harus memakai `--dart-define-from-file=env.json`.
 
 Untuk mengisi data contoh Study List (24 mata kuliah), lihat petunjuk di `tool/isi_data_study_list.dart`.
+
+## Notes AI
+
+Notes AI meringkas catatan, menampilkan poin penting, membuat soal isian, dan mencari jawaban dari isi catatan. Saat ini prosesnya di perangkat dengan memilih kalimat dari catatan, belum memakai model AI.
 
 ## Login
 

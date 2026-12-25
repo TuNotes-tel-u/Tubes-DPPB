@@ -8,6 +8,7 @@ import 'package:proyek_asesment2_dppb/screens/entry_detail_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/entry_form_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/login_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/my_notes_screen.dart';
+import 'package:proyek_asesment2_dppb/screens/notes_ai_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_board_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_detail_screen.dart';
 import 'package:proyek_asesment2_dppb/screens/reading_form_screen.dart';
@@ -83,6 +84,7 @@ Map<String, Widget> _screens() {
     'EntryFormScreen': const EntryFormScreen(
       args: EntryFormArgs(courseId: 1, isHomework: false),
     ),
+    'NotesAiScreen': const NotesAiScreen(),
     'EntryDetailScreen': EntryDetailScreen(
       args: EntryDetailArgs(course: course, entry: entry),
     ),
